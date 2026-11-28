@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "tight-leading",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-11-28T17:51:30.392Z",
+        "reason": "Claude's judgement: only the large display headlines use 1.05 leading on purpose; body text is 1.55"
+      }
+    ]
+  }
+}

@@ -155,7 +155,7 @@ p { margin: 0; }
   padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--line);
 }
 .shelf-head { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; margin-bottom: 1.4rem; }
-.shelf-head h3 { font-size: 1.35rem; }
+.shelf-head h2 { font-size: 1.35rem; }
 .shelf-tags { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem 1rem; }
 .shelf-tags .tag { width: 100%; min-width: 0; padding: 0.55rem 0.6rem 0.6rem 1.6rem; container-type: inline-size; }
 .shelf-tags .tag::before { left: 0.5rem; }
