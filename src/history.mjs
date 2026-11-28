@@ -132,8 +132,12 @@ export function thin(series, today = isoDay(Date.now())) {
 /** Summary for a series over the last `days` days. */
 export function summarise(series, days, today = isoDay(Date.now())) {
   const from = isoDay(new Date(`${today}T00:00:00Z`).getTime() - days * DAY);
-  const pts = series.filter((pt) => pt.d >= from);
-  if (!pts.length) return null;
+  const inRange = series.filter((pt) => pt.d >= from);
+  if (!inRange.length) return null;
+  // Figures and the verdict use real prices only, whenever there are enough;
+  // sample points only fill the chart.
+  const real = inRange.filter((pt) => pt.s !== 'sample');
+  const pts = real.length >= 2 ? real : inRange;
   let min = pts[0];
   let max = pts[0];
   let sum = 0;
@@ -157,6 +161,7 @@ export function summarise(series, days, today = isoDay(Date.now())) {
     // 0 = cheapest it has been in the range, 1 = most expensive
     percentile: round2(below),
     verdict: below <= 0.25 ? 'good' : below >= 0.75 ? 'wait' : 'fair',
-    sampleShare: round2(pts.filter((pt) => pt.s === 'sample').length / pts.length),
+    sampleShare: round2(inRange.filter((pt) => pt.s === 'sample').length / inRange.length),
+    realOnly: pts === real,
   };
 }

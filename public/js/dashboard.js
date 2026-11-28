@@ -1,4 +1,4 @@
-import { api, eur, pct, trend, day, esc } from './common.js';
+import { api, eur, pct, trend, day, esc, idealoUrl } from './common.js';
 import { drawChart } from './chart.js';
 
 const $ = (id) => document.getElementById(id);
@@ -139,9 +139,11 @@ function renderDetail() {
   const [vTitle, vText] = VERDICT[s?.verdict] || ['No verdict yet', 'Not enough prices in this period.'];
   const countries = state.meta.countries.filter((c) => d.history[c.code]);
 
+  const img = idealoUrl(d.image, 'image');
   el.innerHTML = `
     <div class="detail-head">
-      <div>
+      ${img ? `<img class="product-img" src="${esc(img)}" alt="" width="120" height="120" loading="lazy">` : ''}
+      <div style="flex:1;min-width:min(100%,260px)">
         <div class="crumbs">
           <span class="pill">${d.categoryInfo.icon} ${esc(d.categoryInfo.name)}</span>
           <span class="pill" lang="de">${esc(d.categoryInfo.de)}</span>
@@ -172,7 +174,7 @@ function renderDetail() {
       <div class="key">
         <span><svg viewBox="0 0 26 8"><line x1="0" y1="4" x2="26" y2="4" stroke="currentColor" stroke-width="2.5"/></svg>Real idealo prices</span>
         <span><svg viewBox="0 0 26 8"><line x1="0" y1="4" x2="26" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4"/></svg>Sample prices (before real history exists)</span>
-        ${sampleShare > 0 ? `<span>${Math.round(sampleShare * 100)}% of this period is sample data</span>` : ''}
+        ${sampleShare > 0 ? `<span>${Math.round(sampleShare * 100)}% of this period is sample data${s?.realOnly ? `. The figures below use only real prices, from ${day(s.from)}` : ''}.</span>` : ''}
       </div>
     </div>
 
@@ -195,7 +197,7 @@ function renderDetail() {
           const max = d.comparison[d.comparison.length - 1].price;
           return `
           <div class="bar-row ${c.cheapest ? 'is-cheapest' : ''}">
-            <span class="name">${c.flag} ${esc(c.name)}<small>${c.offers ? `${c.offers} shops · ` : ''}${c.site}</small></span>
+            <span class="name">${c.flag} ${esc(c.name)}<small>${c.offers ? `${c.offers} shops · ` : ''}${idealoUrl(c.url) ? `<a href="${esc(idealoUrl(c.url))}" target="_blank" rel="noopener noreferrer">${c.site}</a>` : c.site}</small></span>
             <span class="track"><span class="fill" style="width:${(c.price / max) * 100}%"></span></span>
             <span class="price">${eur(c.price)}</span>
             <span class="diff ${trend(c.vsDePct)}">${c.code === 'DE' ? 'reference' : pct(c.vsDePct)}</span>

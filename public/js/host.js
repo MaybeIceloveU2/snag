@@ -1,4 +1,4 @@
-import { api, esc, follow, countdown } from './common.js';
+import { api, esc, follow, countdown, idealoUrl } from './common.js';
 
 const stage = document.getElementById('stage');
 const tools = document.getElementById('tools');
@@ -190,7 +190,10 @@ function render(s) {
       <span class="muted num">Question ${s.index + 1} of ${s.total}${q.sample ? ' · sample prices' : ''}</span>
     </div>
     <div class="timer" aria-hidden="true"><i id="bar"></i></div>
-    <h2 class="q-prompt">${esc(q.prompt)}</h2>
+    <div class="q-head">
+      ${idealoUrl(q.image, 'image') ? `<img class="product-img" src="${esc(idealoUrl(q.image, 'image'))}" alt="" width="140" height="140">` : ''}
+      <h2 class="q-prompt">${esc(q.prompt)}</h2>
+    </div>
     ${s.phase === 'intro' ? '<p class="muted">Get ready…</p>' : `
     <div class="options">
       ${q.options.map((o) => `

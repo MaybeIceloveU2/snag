@@ -71,7 +71,7 @@ export const CATEGORIES = [
     icon: '☕',
     keywords: [
       'kaffeevollautomat', 'kaffeemaschine', 'coffee', 'espresso', 'nespresso', 'delonghi', "de'longhi",
-      'airfryer', 'air fryer', 'heißluftfritteuse', 'mixer', 'blender', 'küchenmaschine', 'thermomix',
+      'airfryer', 'air fryer', 'heißluftfritteuse', 'fritteuse', 'mixer', 'blender', 'küchenmaschine', 'thermomix',
       'kitchenaid', 'wasserkocher', 'kettle', 'toaster', 'mikrowelle', 'microwave', 'pfanne', 'pan',
       'topf', 'messer', 'knife', 'backofen', 'oven', 'herd', 'induktion', 'sodastream',
     ],

@@ -37,6 +37,19 @@ export const trend = (n) => (n == null ? '' : n < 0 ? 'down' : n > 0 ? 'up' : ''
 const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 export const day = (iso) => dateFmt.format(new Date(`${iso}T00:00:00Z`));
 
+/** Only idealo's own https pages and images may be linked or shown. */
+export function idealoUrl(url, kind = 'page') {
+  try {
+    const u = new URL(url);
+    const ok = kind === 'image'
+      ? u.protocol === 'https:' && u.hostname === 'cdn.idealo.com'
+      : u.protocol === 'https:' && /^www\.idealo\.(de|at|fr|it|es|co\.uk)$/.test(u.hostname);
+    return ok ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }

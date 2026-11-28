@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { COUNTRIES, round2 } from './countries.mjs';
-import { categoryCounts, getCategory } from './categories.mjs';
+import { categoryCounts, getCategory, categorize } from './categories.mjs';
 import { buildHistory, loadSnapshots, saveSnapshots, recordSnapshot, summarise, thin, isoDay } from './history.mjs';
 import { buildSampleBank } from './sample.mjs';
 
@@ -23,6 +23,8 @@ export class Store {
 
   static async load({ bankFile = BANK_FILE, snapshotFile = SNAPSHOT_FILE } = {}) {
     const bank = existsSync(bankFile) ? JSON.parse(await readFile(bankFile, 'utf8')) : buildSampleBank();
+    // Re-sort on every load so category keyword changes apply to saved products too.
+    for (const p of bank.products) Object.assign(p, (({ slug, matchedBy }) => ({ category: slug, categoryMatchedBy: matchedBy }))(categorize(p)));
     const snapshots = await loadSnapshots(snapshotFile);
     return new Store({ bank, snapshots, bankFile, snapshotFile });
   }
