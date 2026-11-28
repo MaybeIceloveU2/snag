@@ -1,0 +1,99 @@
+# Snag
+
+**Same product. Six prices.** A live multiplayer price quiz and a price dashboard built on the [idealo MCP](https://mcp.idealo.com/mcp).
+
+Snag started as our team's entry for the idealo challenge at the AI Agents Berlin hackathon (27 November 2026): turn price comparison into a party game, so that in five minutes people learn that the same product can cost very different amounts across Europe, and that data can answer "buy now or wait?". This version rebuilds it as a website and adds:
+
+- **idealo categories.** Every product is sorted into one of 13 departments modelled on idealo.de's main categories (Phones & smartwatches, Computers & tablets, TV, audio & cameras, Gaming, Home appliances, Kitchen, DIY & garden, Sports & outdoor, Beauty & health, Fashion, Baby & toys, Car & motorbike, Everything else). The host can pick which categories a game is about.
+- **A price dashboard.** Browse products by category. For each product: today's price in Germany, Austria, France, Italy, Spain and the UK, a price history chart for 30 days, 3 months, 1 year or 2 years, the lowest/highest/average price, and a "good time to buy?" verdict.
+
+## Pages
+
+| Page | What it is |
+| --- | --- |
+| `/` | Home, with a live "where is it cheapest?" example |
+| `/dashboard` | Price dashboard by category |
+| `/host` | Big screen: pick categories, show the join code and QR, run the game |
+| `/play` | Phones: join with the code, pick a character and colour, answer |
+
+## Run it
+
+Node 20+. No dependencies.
+
+```bash
+npm start          # http://localhost:3000
+```
+
+Without an idealo sign-in, Snag runs on a **sample catalogue**: 43 real products with generated example prices. Every page that shows them says "Sample prices".
+
+For live idealo prices:
+
+```bash
+npm run login      # once: sign in to the idealo MCP (OAuth); saves .idealo-token.json
+npm run tools      # optional: print idealo's tools and arguments
+npm run bank       # fetch the products in data/products.txt from idealo (7 calls each)
+npm start
+```
+
+The trial tier allows 500 idealo calls a day, so about 70 products a day. While signed in, the host and the dashboard can also look up any product live ("Nintendo Switch 2"); `LIVE_LIMIT` caps live lookups per server run (default 25).
+
+```bash
+npm test           # unit tests + an end-to-end game + HTTP API tests
+```
+
+## About the 2-year history
+
+idealo's MCP returns the **last 30 days** of price history. To build a 2-year view, Snag combines three layers per country and tags every point with its source:
+
+1. **Snapshots**: each `npm run bank` / `npm run snapshot` records today's price for every product in `data/snapshots.json`.
+2. **idealo**: the 30-day history idealo returns.
+3. **Sample**: generated example prices that only fill dates *before* the first real price, so the chart is usable on day one. The dashboard draws these dashed and says what share of the range is sample data.
+
+Run the snapshot once a day and the real history grows toward two years. For example, with cron:
+
+```bash
+0 7 * * * cd /path/to/snag && npm run snapshot >> snapshot.log 2>&1
+```
+
+## The game
+
+One big screen hosts; everyone joins on their phone with a code or QR. After the host starts, the game runs by itself: 3.5 s to read, 20 s to answer, 10 s of answer and standings, then the next question, and a podium at the end. Scoring: 500 for a correct answer plus up to 500 for speed.
+
+| Question | idealo data behind it |
+| --- | --- |
+| Cheaper where? Which country is cheapest? | `search_products` in all six marketplaces, matched on idealo's shared product id |
+| Guess the price | lowest current offer on idealo.de |
+| Buy now or wait? How did the price move in 30 days? | `get_product_price_history` |
+| Count the shops | total offer count on idealo.de |
+| Most expensive? Four products, pick the priciest | prices across the bank |
+
+Every question shows its category. Questions refuse ties and products found in fewer than three countries.
+
+Phase lengths can be changed with `INTRO_MS`, `QUESTION_MS` and `REVEAL_MS` (milliseconds).
+
+## Hosting it for a room
+
+Phones must reach the server. On the same Wi-Fi, use the laptop's LAN IP. Anywhere else, run a Cloudflare quick tunnel next to the server (no account needed; get [cloudflared](https://github.com/cloudflare/cloudflared/releases)):
+
+```bash
+npm start
+npm run tunnel     # prints https://<random>.trycloudflare.com
+```
+
+Open `https://<random>.trycloudflare.com/host` on the big screen so the QR code points at the public address. Clients use Server-Sent Events and switch to polling every 0.7 s when a proxy buffers the stream (Cloudflare quick tunnels do).
+
+## How it works
+
+| File | Role |
+| --- | --- |
+| `server.mjs` | HTTP server: static pages, dashboard API, game API, SSE |
+| `src/idealo.mjs` | Streamable HTTP MCP client with OAuth token refresh; calls are serialised under the rate limit |
+| `src/lookup.mjs` | Turns idealo results into products across six countries |
+| `src/categories.mjs` | The category list and the classifier (idealo's own category name first, then the product title) |
+| `src/history.mjs` | Snapshots, sample backfill, merged history and price summaries |
+| `src/store.mjs` | Product bank, catalogue queries, country comparison |
+| `src/questions.mjs` | Builds quiz questions from products |
+| `src/game.mjs` | Rooms, phases, scoring |
+| `scripts/` | `login`, `tools`, `bank` |
+
+UK prices are converted to euros at a fixed rate (`GBP_TO_EUR`, default 1.17). Your idealo token, `data/bank.json` and `data/snapshots.json` stay on your machine (they are git-ignored).

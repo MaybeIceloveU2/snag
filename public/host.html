@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Host a game · Snag</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,600..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/snag.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1" crossorigin="anonymous" defer></script>
+</head>
+<body>
+  <div class="stage">
+    <header class="bar">
+      <a class="logo" href="/"><span class="logo-tag" aria-hidden="true"></span>Snag</a>
+      <nav aria-label="Main">
+        <a href="/dashboard">Price dashboard</a>
+        <a href="/host" aria-current="page">Host a game</a>
+        <a href="/play">Join a game</a>
+      </nav>
+    </header>
+    <main class="stage-main" id="stage" aria-live="polite"></main>
+    <div class="host-tools" id="tools" hidden>
+      <form id="live" class="toolbar" style="flex:1">
+        <label class="field">
+          <span class="sr">Ask idealo about a product</span>
+          <span aria-hidden="true">＋</span>
+          <input id="live-q" placeholder="Add a product live, e.g. Nintendo Switch 2" autocomplete="off">
+        </label>
+        <button class="btn" id="live-btn">Add questions</button>
+        <span class="toast" id="live-msg"></span>
+      </form>
+      <button class="btn" id="skip" type="button">Skip ahead</button>
+    </div>
+  </div>
+  <script type="module" src="/js/host.js"></script>
+</body>
+</html>

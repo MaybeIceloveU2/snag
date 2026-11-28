@@ -1,0 +1,26 @@
+# One product per line. `npm run bank` looks each one up on idealo in all six countries.
+# Lines starting with # are skipped. 7 idealo calls per product.
+Apple iPhone 16 128GB
+Samsung Galaxy S25
+Apple Watch Series 10
+Apple MacBook Air M3
+Apple iPad Air M2
+Sony WH-1000XM5
+Apple AirPods Pro 2
+LG OLED55C4
+Sonos Era 100
+Sony PlayStation 5 Slim
+Nintendo Switch 2
+Meta Quest 3
+Dyson V15 Detect
+Roborock S8
+Philips EP3246
+Ninja AF300EU
+Bosch GSR 18V-55
+Kärcher K5 Premium
+Oral-B iO 9
+Dyson Airwrap
+Nike Air Force 1
+LEGO 42143
+Toniebox Starterset
+Michelin CrossClimate 2 205/55 R16

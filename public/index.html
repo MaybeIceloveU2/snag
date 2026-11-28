@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Snag · Same product, six prices</title>
+  <meta name="description" content="A party price quiz and a price dashboard built on idealo data: compare one product across six European countries and see two years of price history.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,600..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/snag.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="logo" href="/"><span class="logo-tag" aria-hidden="true"></span>Snag</a>
+    <nav aria-label="Main">
+      <a href="/dashboard">Price dashboard</a>
+      <a href="/host">Host a game</a>
+      <a href="/play">Join a game</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="home-hero">
+      <div>
+        <h1>Same product. Six prices.</h1>
+        <p class="lede">Snag turns idealo price data into a party quiz and a dashboard. Find out where in Europe a product is cheapest, and whether today is a good day to buy it.</p>
+        <div class="actions">
+          <a class="btn btn-tag" href="/host">Host a game</a>
+          <a class="btn" href="/dashboard">Open the price dashboard</a>
+        </div>
+      </div>
+
+      <figure class="shelf" aria-live="polite">
+        <div class="shelf-head">
+          <h3 id="shelf-title">Loading prices…</h3>
+          <span id="shelf-cat" class="pill"></span>
+        </div>
+        <div id="shelf-tags" class="shelf-tags"></div>
+        <figcaption class="shelf-foot">
+          <span id="shelf-note" class="muted"></span>
+          <button id="shelf-next" class="btn" type="button">Another product</button>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="home-split">
+      <article class="door">
+        <h2>The quiz</h2>
+        <p>One big screen hosts and everyone joins on their phone. After you press start, the game runs by itself:</p>
+        <ol class="steps">
+          <li>Read the question for a few seconds.</li>
+          <li>Answer within 20 seconds. Faster correct answers score more.</li>
+          <li>See the answer, the real prices and the standings.</li>
+        </ol>
+        <p>Pick the categories you want, from gaming to kitchen, before you start.</p>
+        <a class="btn btn-solid" href="/host">Host a game</a>
+      </article>
+      <article class="door">
+        <h2>The dashboard</h2>
+        <p>Browse products by idealo category. For each one, see the price in Germany, Austria, France, Italy, Spain and the UK, the price over the last two years, and whether today's price is low or high for it.</p>
+        <a class="btn btn-solid" href="/dashboard">Open the price dashboard</a>
+      </article>
+    </section>
+  </main>
+
+  <footer class="foot" id="foot">
+    Prices come from the idealo MCP. UK prices are converted to euros at a fixed rate.
+  </footer>
+
+  <script type="module" src="/js/home.js"></script>
+</body>
+</html>

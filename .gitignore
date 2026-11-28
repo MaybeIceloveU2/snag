@@ -1,0 +1,7 @@
+node_modules/
+.idealo-token.json
+.env
+.DS_Store
+# Live data you fetch yourself stays on your machine.
+data/bank.json
+data/snapshots.json
