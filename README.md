@@ -51,11 +51,34 @@ idealo's MCP returns the **last 30 days** of price history. To build a 2-year vi
 2. **idealo**: the 30-day history idealo returns.
 3. **Sample**: generated example prices that only fill dates *before* the first real price, so the chart is usable on day one. The dashboard draws these dashed and says what share of the range is sample data.
 
-Run the snapshot once a day and the real history grows toward two years. For example, with cron:
+Run the snapshot once a day and the real history grows toward two years. Each run costs 7 idealo calls per product (about 170 for 24 products), out of 500 a day on the trial tier.
+
+On a Mac, a launch agent runs it daily and catches up after sleep. Save this as `~/Library/LaunchAgents/com.snag.snapshot.plist` (replace both paths):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.snag.snapshot</string>
+  <key>ProgramArguments</key>
+  <array><string>/usr/local/bin/node</string><string>scripts/bank.mjs</string><string>--snapshot-only</string></array>
+  <key>WorkingDirectory</key><string>/path/to/snag</string>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>/path/to/snag/snapshot.log</string>
+  <key>StandardErrorPath</key><string>/path/to/snag/snapshot.log</string>
+</dict>
+</plist>
+```
 
 ```bash
-0 7 * * * cd /path/to/snag && npm run snapshot >> snapshot.log 2>&1
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.snag.snapshot.plist   # turn on
+launchctl bootout gui/$(id -u)/com.snag.snapshot                                  # turn off
 ```
+
+On Linux, use cron instead: `0 7 * * * cd /path/to/snag && npm run snapshot >> snapshot.log 2>&1`.
+
+If `snapshot.log` says the idealo session expired, run `npm run login` again.
 
 ## The game
 

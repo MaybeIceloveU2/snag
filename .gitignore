@@ -5,3 +5,6 @@ node_modules/
 # Live data you fetch yourself stays on your machine.
 data/bank.json
 data/snapshots.json
+
+# Daily snapshot log
+snapshot.log
