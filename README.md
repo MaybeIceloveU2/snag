@@ -98,7 +98,7 @@ Phase lengths can be changed with `INTRO_MS`, `QUESTION_MS` and `REVEAL_MS` (mil
 
 ## Put it online (Vercel)
 
-Snag runs on Vercel as static pages plus one serverless function (`api/index.mjs`). Games are stored in **Upstash Redis** (free tier), because serverless functions keep nothing in memory between requests; each page checks for game updates about once a second.
+Snag runs on Vercel as static pages from `public/` plus one serverless function: `server.mjs` itself (its default export). Games are stored in **Upstash Redis** or **Supabase** (both have free tiers), because serverless functions keep nothing in memory between requests; each page checks for game updates about once a second.
 
 1. Publish your live idealo data (the token never leaves your machine):
    ```bash
@@ -106,7 +106,9 @@ Snag runs on Vercel as static pages plus one serverless function (`api/index.mjs
    git add data/published && git commit -m "Update prices" && git push
    ```
 2. On [vercel.com](https://vercel.com), **Add New → Project** and import this GitHub repo. No build settings are needed (`vercel.json` has them).
-3. In the project, open **Storage → Create Database → Upstash (Redis)** and connect it to the project. This sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+3. Give games somewhere to live. Either:
+   - **Upstash Redis:** in the project, open **Storage → Create Database → Upstash for Redis** and connect it to the project (sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`), or
+   - **Supabase:** create a project at [supabase.com](https://supabase.com), paste [`supabase/schema.sql`](supabase/schema.sql) into **SQL Editor** and run it, then add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API) to the Vercel project's **Environment Variables**. The table has Row Level Security on with no policies, so only the server key can read it.
 4. Redeploy. Every later `git push` redeploys automatically.
 
 The public site shows the published prices. Visitors can browse, host and play; adding products from idealo only works on your own machine, so your idealo quota stays yours. To refresh public prices: `npm run bank` (or `npm run snapshot`), then step 1 again.
@@ -126,9 +128,8 @@ Open `https://<random>.trycloudflare.com/host` on the big screen so the QR code 
 
 | File | Role |
 | --- | --- |
-| `server.mjs` | Request handler: static pages, dashboard API, game API |
-| `api/index.mjs` | Vercel entry point for the same handler |
-| `src/kv.mjs` | Game storage: memory locally, Upstash Redis on Vercel |
+| `server.mjs` | Request handler: static pages, dashboard API, game API; also the Vercel function |
+| `src/kv.mjs` | Game storage: memory locally, Upstash Redis or Supabase online |
 | `src/idealo.mjs` | Streamable HTTP MCP client with OAuth token refresh; calls are serialised under the rate limit |
 | `src/lookup.mjs` | Turns idealo results into products across six countries |
 | `src/categories.mjs` | The category list and the classifier (idealo's own category name first, then the product title) |

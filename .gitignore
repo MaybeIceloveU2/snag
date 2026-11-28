@@ -8,3 +8,4 @@ data/snapshots.json
 
 # Daily snapshot log
 snapshot.log
+.vercel

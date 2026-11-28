@@ -254,7 +254,15 @@ async function serveStatic(pathname, res) {
   res.end(await readFile(file));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Vercel runs this file as one function for everything that is not a static
+// page in public/ (it serves those itself). The handler is built on first use.
+let vercelHandler = null;
+export default async function vercel(req, res) {
+  vercelHandler ||= createHandler();
+  return (await vercelHandler)(req, res);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url) && !process.env.VERCEL) {
   const app = await createApp();
   app.listen(PORT, () => {
     console.log(`Snag running at http://localhost:${PORT}`);
