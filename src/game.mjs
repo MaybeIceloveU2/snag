@@ -144,6 +144,9 @@ export class Rooms {
         phase: 'lobby',
         phaseAt: this.now(),
       };
+      // Only take a code with nothing left under it, so a new game never
+      // inherits players or answers from an old one with the same code.
+      if (Object.keys(await this.store.hgetall(key(code))).length) continue;
       if (await this.store.hsetnx(key(code), 'core', JSON.stringify(core))) {
         await this.store.expire(key(code), ROOM_TTL_S);
         return core;

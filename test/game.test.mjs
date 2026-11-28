@@ -130,6 +130,27 @@ test('host can skip ahead and insert live questions after the current one', asyn
   assert.equal(v.question.id, 'new:1');
 });
 
+test('a new game never reuses a code that still has leftover data', async () => {
+  const store = new MemoryStore();
+  const rooms = new Rooms({ store, timing });
+  // Leftover player rows under every code but one: create must pick the clean one.
+  const taken = new Set();
+  const realHsetnx = store.hsetnx.bind(store);
+  let attempts = 0;
+  store.hgetall = async (k) => {
+    attempts += 1;
+    return attempts < 3 ? { 'p:old': '{}' } : {};
+  };
+  store.hsetnx = async (k, f, v) => {
+    taken.add(k);
+    return realHsetnx(k, f, v);
+  };
+  const room = await rooms.create(buildQuestions(bank.products, { count: 3, seed: 1 }));
+  assert.equal(attempts, 3);
+  assert.equal(taken.size, 1);
+  assert.match(room.code, /^[A-Z]{4}$/);
+});
+
 test('unknown room codes give a clear 404', async () => {
   const { rooms } = clockRooms();
   await assert.rejects(rooms.view('ZZZZ'), (err) => err.status === 404 && /No game with code ZZZZ/.test(err.message));

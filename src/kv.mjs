@@ -129,11 +129,11 @@ export class SupabaseStore {
   }
 
   async expire(key, seconds) {
-    const at = new Date(Date.now() + seconds * 1000).toISOString();
-    await this.request(`?${this.#room(key)}`, { method: 'PATCH', body: { expires_at: at }, prefer: 'return=minimal' });
-    // Tidy up finished games while we're here.
+    // Remove finished games first, so an expired row can never be revived below.
     const now = encodeURIComponent(new Date().toISOString());
     await this.request(`?expires_at=lt.${now}`, { method: 'DELETE', prefer: 'return=minimal' });
+    const at = new Date(Date.now() + seconds * 1000).toISOString();
+    await this.request(`?${this.#room(key)}`, { method: 'PATCH', body: { expires_at: at }, prefer: 'return=minimal' });
   }
 }
 
