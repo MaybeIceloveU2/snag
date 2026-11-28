@@ -72,10 +72,22 @@ test('a room can be created, joined, started and answered over HTTP', async () =
   assert.equal((await post(`/api/rooms/${code}/start`, { hostToken })).status, 200);
   const s = await get(`/api/rooms/${code}/state?player=${pid}`);
   assert.equal(s.body.phase, 'intro');
-  assert.ok(['kitchen', 'home'].includes(s.body.question.category.slug));
+  assert.ok(['kitchen', 'home', 'mixed'].includes(s.body.question.category.slug));
+  assert.ok(s.body.players.every((p) => !('id' in p)), 'secret player ids must not be public');
   assert.equal(s.body.question.answer, undefined);
   assert.equal((await post(`/api/rooms/${code}/answer`, { playerId: pid, optionId: 'x' })).status, 400);
   assert.equal((await get('/api/rooms/ZZZZ/state')).status, 404);
+});
+
+test('live lookup is refused when the request comes through a proxy', async () => {
+  const r = await fetch(`${base}/api/lookup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.9' },
+    body: JSON.stringify({ q: 'Anything' }),
+  });
+  assert.equal(r.status, 403);
+  const s = await fetch(`${base}/api/status`, { headers: { 'cf-connecting-ip': '203.0.113.9' } }).then((x) => x.json());
+  assert.equal(s.canLookup, false);
 });
 
 test('too few products in the picked categories is refused clearly', async () => {

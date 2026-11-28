@@ -1,6 +1,7 @@
 // Snag web server: static site + dashboard API + live game API. No dependencies.
 
 import http from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -17,6 +18,20 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
 const PORT = Number(process.env.PORT || 3000);
 const LIVE_LIMIT = Number(process.env.LIVE_LIMIT || 25);
+const ADMIN_KEY = process.env.SNAG_ADMIN_KEY || '';
+
+/**
+ * Live idealo lookups spend the server owner's quota, so only the owner may
+ * trigger them: either straight from the server machine (not through a proxy
+ * or tunnel), or with the SNAG_ADMIN_KEY sent as the x-snag-key header.
+ */
+export function isOwner(req) {
+  const key = String(req.headers['x-snag-key'] || '');
+  if (ADMIN_KEY && key.length === ADMIN_KEY.length && timingSafeEqual(Buffer.from(key), Buffer.from(ADMIN_KEY))) return true;
+  const proxied = ['x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'cf-connecting-ip', 'forwarded'].some((h) => req.headers[h]);
+  const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+  return local && !proxied;
+}
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -38,7 +53,10 @@ export async function createApp({ store, rooms = new Rooms(), lookup = lookupPro
 
   const change30 = (p) => summarise(buildHistory(p, store.snapshots).DE || [], 30)?.changePct ?? null;
 
-  async function live(q) {
+  async function live(req, q) {
+    if (!isOwner(req)) {
+      throw httpError(403, 'Only the person running this server can add products live. Open Snag on the server machine, or add ?key=<SNAG_ADMIN_KEY> to the page address.');
+    }
     if (!liveEnabled()) {
       throw httpError(503, 'Live lookups need an idealo sign-in. Run `npm run login` on the server, then restart.');
     }
@@ -52,8 +70,9 @@ export async function createApp({ store, rooms = new Rooms(), lookup = lookupPro
   }
 
   const routes = [
-    ['GET', /^\/api\/status$/, () => ({
+    ['GET', /^\/api\/status$/, (req) => ({
       idealo: liveEnabled(),
+      canLookup: liveEnabled() && isOwner(req),
       source: store.source,
       products: store.products.length,
       liveLeft: Math.max(0, LIVE_LIMIT - liveUsed),
@@ -77,7 +96,7 @@ export async function createApp({ store, rooms = new Rooms(), lookup = lookupPro
       if (!d) throw httpError(404, 'No product with that id.');
       return d;
     }],
-    ['POST', /^\/api\/lookup$/, async (req, url, m, body) => store.summary(await live(body.q))],
+    ['POST', /^\/api\/lookup$/, async (req, url, m, body) => store.summary(await live(req, body.q))],
 
     ['POST', /^\/api\/rooms$/, (req, url, m, body) => {
       const categories = Array.isArray(body.categories) ? body.categories.filter((c) => typeof c === 'string') : [];
@@ -126,7 +145,7 @@ export async function createApp({ store, rooms = new Rooms(), lookup = lookupPro
     }],
     ['POST', /^\/api\/rooms\/([A-Za-z]{4})\/lookup$/, async (req, url, [code], body) => {
       const room = hostOnly(code, body);
-      const product = await live(body.q);
+      const product = await live(req, body.q);
       const added = room.insertQuestions(questionsFor(product, { change30: change30(product) }));
       return { added, title: product.title };
     }],

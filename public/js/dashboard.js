@@ -283,7 +283,7 @@ $('lookup').addEventListener('submit', async (e) => {
     $('lookup-msg').textContent = err.message;
     $('lookup-msg').className = 'toast err';
   } finally {
-    btn.disabled = !state.status?.idealo;
+    btn.disabled = !state.status?.canLookup;
   }
 });
 
@@ -305,9 +305,11 @@ function showError(err) {
 
 try {
   [state.meta, state.status] = await Promise.all([api('/api/meta'), api('/api/status')]);
-  if (!state.status.idealo) {
+  if (!state.status.canLookup) {
     $('lookup-btn').disabled = true;
-    $('lookup-msg').textContent = 'Adding products needs an idealo sign-in on the server (npm run login).';
+    $('lookup-msg').textContent = state.status.idealo
+      ? 'Only the person running this server can add products from idealo.'
+      : 'Adding products needs an idealo sign-in on the server (npm run login).';
   }
   await loadCatalog();
   if (state.id) await openProduct(state.id, { scroll: false });

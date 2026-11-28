@@ -36,6 +36,14 @@ test('cheaper-where refuses ties and products in fewer than 3 countries', () => 
   assert.equal(cheaperWhere({ id: 'a', category: 'other', title: 'T', prices: { DE: { price: 2 }, AT: { price: 1 }, FR: { price: 3 } } }).answer, 'AT');
   const tie = [1, 2, 3, 4].map((i) => ({ id: `p${i}`, category: 'other', title: `P${i}`, prices: { DE: { price: i > 2 ? 9 : i } } }));
   assert.equal(mostExpensive(tie, makeRand(1)), null);
+  // The question must not hint at the winner before the reveal.
+  const mixed = [['a', 'gaming', 10], ['b', 'kitchen', 50], ['c', 'home', 20], ['d', 'phones', 30]]
+    .map(([id, category, price]) => ({ id, category, title: id, image: `${id}.jpg`, prices: { DE: { price } } }));
+  const q = mostExpensive(mixed, makeRand(2));
+  assert.equal(q.answer, 'b');
+  assert.equal(q.category.slug, 'mixed');
+  assert.equal(q.image, null);
+  assert.equal(q.productId, null);
 });
 
 test('a full game runs end to end with timers', () => {
@@ -76,6 +84,10 @@ test('a full game runs end to end with timers', () => {
   assert.equal(room.view(a).question.answer, q.answer);
   assert.equal(room.players.get(a).score, score(100, 1000));
   assert.equal(room.players.get(b).score, 0);
+
+  // Standings show a public handle, never the secret id used to answer.
+  assert.ok(room.view().players.every((p) => !('id' in p) && p.handle));
+  assert.ok(!JSON.stringify(room.view()).includes(a));
 
   while (room.phase !== 'podium') runNext();
   assert.equal(room.standings()[0].name, 'Ana');

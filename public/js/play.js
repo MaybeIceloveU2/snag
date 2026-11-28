@@ -118,7 +118,7 @@ function render(s) {
     return;
   }
   if (s.phase === 'podium') {
-    const mine = s.players.find((p) => p.id === s.me.id);
+    const mine = s.players.find((p) => p.handle === s.me.handle);
     app.innerHTML = `${header(s)}
       <div class="result"><p class="muted">You finished</p><p class="big">#${mine.rank} of ${s.players.length}</p></div>
       <a class="btn" href="/dashboard">See the prices in the dashboard</a>`;
@@ -159,7 +159,7 @@ function render(s) {
   }
   // reveal
   const last = s.me.last;
-  const rank = s.players.find((p) => p.id === s.me.id)?.rank;
+  const rank = s.players.find((p) => p.handle === s.me.handle)?.rank;
   app.innerHTML = `${header(s)}
     <div class="result">
       <p class="big">${!last?.answered ? 'Too slow' : last.correct ? `+${last.points}` : 'Not this time'}</p>

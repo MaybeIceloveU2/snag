@@ -80,9 +80,11 @@ async function setup() {
 
 function start() {
   tools.hidden = false;
-  if (!status.idealo) {
+  if (!status.canLookup) {
     document.getElementById('live-btn').disabled = true;
-    document.getElementById('live-q').placeholder = 'Live lookups need an idealo sign-in (npm run login)';
+    document.getElementById('live-q').placeholder = status.idealo
+      ? 'Live lookups: open with ?key=<SNAG_ADMIN_KEY>'
+      : 'Live lookups need an idealo sign-in (npm run login)';
   }
   follow(room.code, null, (s, err) => {
     if (err) {

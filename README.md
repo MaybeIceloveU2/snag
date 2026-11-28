@@ -37,6 +37,8 @@ npm start
 
 The trial tier allows 500 idealo calls a day, so about 70 products a day. While signed in, the host and the dashboard can also look up any product live ("Nintendo Switch 2"); `LIVE_LIMIT` caps live lookups per server run (default 25).
 
+Live lookups spend your idealo quota, so only you can trigger them: from a browser on the server machine itself, or, through a tunnel, with an admin key. Start the server with `SNAG_ADMIN_KEY=<something long and random> npm start` and open `/host?key=<that key>` on the big screen. The key is kept for that tab only and removed from the address bar. Players and other visitors can still play and browse, but cannot add products.
+
 ```bash
 npm test           # unit tests + an end-to-end game + HTTP API tests
 ```

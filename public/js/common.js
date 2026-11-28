@@ -1,9 +1,27 @@
 // Shared helpers for every Snag page.
 
+// An admin key in the address (?key=…) unlocks live idealo lookups through a tunnel.
+// It is kept for this tab only and removed from the visible address.
+const KEY = (() => {
+  try {
+    const url = new URL(location.href);
+    const fromUrl = url.searchParams.get('key');
+    if (fromUrl) {
+      sessionStorage.setItem('snag-key', fromUrl);
+      url.searchParams.delete('key');
+      history.replaceState(null, '', url);
+    }
+    return sessionStorage.getItem('snag-key') || '';
+  } catch {
+    return '';
+  }
+})();
+
 export async function api(path, body) {
+  const headers = KEY ? { 'x-snag-key': KEY } : {};
   const res = await fetch(path, body === undefined
-    ? { cache: 'no-store' }
-    : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    ? { cache: 'no-store', headers }
+    : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status}).`);
   return data;

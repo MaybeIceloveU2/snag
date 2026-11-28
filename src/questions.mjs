@@ -117,9 +117,17 @@ export function mostExpensive(products, rand) {
   const max = Math.max(...prices);
   if (prices.filter((p) => p === max).length > 1) return null;
   const top = four.find((p) => p.prices.DE.price === max);
+  // Nothing shown before the reveal may point at the winner: use the shared
+  // category only if all four share it, and no image or product id.
+  const cats = new Set(four.map((p) => p.category));
+  const shared = cats.size === 1 ? getCategory([...cats][0]) : null;
   return {
-    ...base(top, 'most-expensive'),
-    id: `most-expensive:${four.map((p) => p.id).join('+')}`,
+    ...base(four[0], 'most-expensive'),
+    productId: null,
+    image: null,
+    category: shared ? { slug: shared.slug, name: shared.name, icon: shared.icon } : { slug: 'mixed', name: 'Mixed', icon: '🛒' },
+    sample: four.some((p) => p.source === 'sample'),
+    id: `most-expensive:${four.map((p) => p.id).sort().join('+')}`,
     title: 'Four products',
     prompt: 'Which one costs the most on idealo.de?',
     options: four.map((p) => ({ id: p.id, label: p.title, flag: getCategory(p.category).icon })),

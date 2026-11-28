@@ -63,7 +63,8 @@ export class Room {
     }
     const id = randomBytes(8).toString('hex');
     this.players.set(id, {
-      id,
+      id, // secret: only this player's phone knows it
+      handle: randomBytes(6).toString('hex'), // public: safe to show to everyone
       name: clean,
       avatar: AVATARS.includes(avatar) ? avatar : AVATARS[this.players.size % AVATARS.length],
       colour: COLOURS.includes(colour) ? colour : COLOURS[this.players.size % COLOURS.length],
@@ -138,7 +139,7 @@ export class Room {
   standings() {
     return [...this.players.values()]
       .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
-      .map(({ id, name, avatar, colour, score, streak }, i) => ({ rank: i + 1, id, name, avatar, colour, score, streak }));
+      .map(({ handle, name, avatar, colour, score, streak }, i) => ({ rank: i + 1, handle, name, avatar, colour, score, streak }));
   }
 
   /** What one viewer is allowed to see. The answer stays hidden until the reveal. */
@@ -177,7 +178,7 @@ export class Room {
       players: this.standings(),
       me: me
         ? {
-            id: me.id,
+            handle: me.handle,
             name: me.name,
             avatar: me.avatar,
             colour: me.colour,
