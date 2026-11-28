@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { createApp } from '../server.mjs';
 import { Store } from '../src/store.mjs';
 import { buildSampleBank } from '../src/sample.mjs';
@@ -88,6 +89,26 @@ test('live lookup is refused when the request comes through a proxy', async () =
   assert.equal(r.status, 403);
   const s = await fetch(`${base}/api/status`, { headers: { 'cf-connecting-ip': '203.0.113.9' } }).then((x) => x.json());
   assert.equal(s.canLookup, false);
+});
+
+test('cross-site and non-JSON requests are refused', async () => {
+  const evil = await fetch(`${base}/api/lookup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+    body: JSON.stringify({ q: 'Anything' }),
+  });
+  assert.equal(evil.status, 403);
+  const plain = await fetch(`${base}/api/lookup`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{"q":"x"}' });
+  assert.equal(plain.status, 415);
+  // fetch() ignores a custom Host header, so use http.request for the DNS-rebinding case.
+  const rebind = await new Promise((resolve, reject) => {
+    http.get(`${base}/api/status`, { headers: { host: 'attacker.example' } }, (res) => {
+      let raw = '';
+      res.on('data', (c) => (raw += c));
+      res.on('end', () => resolve(JSON.parse(raw)));
+    }).on('error', reject);
+  });
+  assert.equal(rebind.canLookup, false);
 });
 
 test('too few products in the picked categories is refused clearly', async () => {

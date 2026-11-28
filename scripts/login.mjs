@@ -7,8 +7,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { MCP_URL, OAUTH_BASE, TOKEN_FILE } from '../src/idealo.mjs';
 
-const PORT = Number(process.env.LOGIN_PORT || 8765);
-const REDIRECT = `http://127.0.0.1:${PORT}/callback`;
+// idealo only accepts a fixed list of local callback addresses for public
+// clients; this one (the MCP Inspector's) is on it.
+const PORT = 6274;
+const CALLBACK_PATH = '/oauth/callback';
+const REDIRECT = `http://localhost:${PORT}${CALLBACK_PATH}`;
 const SCOPE = 'openid https://mcp.idealo.com/mcp/api.full-access';
 
 const b64url = (buf) => buf.toString('base64url');
@@ -52,10 +55,11 @@ console.log(`\nWaiting for idealo to send you back to ${REDIRECT} …`);
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, REDIRECT);
-  if (url.pathname !== '/callback') return res.writeHead(404).end();
+  if (url.pathname !== CALLBACK_PATH) return res.writeHead(404).end();
   const done = (status, msg) => {
+    const safe = String(msg).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(`<p style="font:18px system-ui;padding:2rem">${msg}</p>`);
+    res.end(`<p style="font:18px system-ui;padding:2rem">${safe}</p>`);
   };
   if (url.searchParams.get('state') !== state) return done(400, 'Sign-in link mismatch. Run npm run login again.');
   const code = url.searchParams.get('code');
@@ -87,4 +91,8 @@ const server = http.createServer(async (req, res) => {
   console.log(`\nSigned in. Token saved to ${TOKEN_FILE}`);
   server.close();
 });
-server.listen(PORT, '127.0.0.1');
+server.on('error', (err) => {
+  console.error(err.code === 'EADDRINUSE' ? `Port ${PORT} is busy (is the MCP Inspector running?). Close it and try again.` : err.message);
+  process.exit(1);
+});
+server.listen(PORT, 'localhost');

@@ -30,7 +30,24 @@ export function isOwner(req) {
   if (ADMIN_KEY && key.length === ADMIN_KEY.length && timingSafeEqual(Buffer.from(key), Buffer.from(ADMIN_KEY))) return true;
   const proxied = ['x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'cf-connecting-ip', 'forwarded'].some((h) => req.headers[h]);
   const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
-  return local && !proxied;
+  // The Host header must also be local, so a DNS-rebinding page cannot pose as localhost.
+  const hostname = String(req.headers.host || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+  const localHost = ['localhost', '127.0.0.1', '::1'].includes(hostname);
+  return local && !proxied && localHost && sameOrigin(req);
+}
+
+/**
+ * Browsers send Origin on cross-site requests. Refuse any request whose
+ * Origin is not this server, so other websites cannot drive Snag's API.
+ */
+export function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true; // same-origin GET, curl, tests
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
 }
 
 const TYPES = {
@@ -170,6 +187,13 @@ export async function createApp({ store, rooms = new Rooms(), lookup = lookupPro
         for (const [method, pattern, handler] of routes) {
           const m = url.pathname.match(pattern);
           if (!m || req.method !== method) continue;
+          if (method === 'POST') {
+            // JSON-only POSTs force a CORS preflight, which Snag never approves for other sites.
+            if (!String(req.headers['content-type'] || '').startsWith('application/json')) {
+              throw httpError(415, 'Send the request as JSON.');
+            }
+            if (!sameOrigin(req)) throw httpError(403, 'Requests from other websites are not allowed.');
+          }
           const body = method === 'POST' ? await readJson(req) : {};
           const out = await handler(req, url, m.slice(1), body, res);
           if (out !== STREAMING) json(res, 200, out);
