@@ -12,6 +12,9 @@ import { buildSampleBank } from './sample.mjs';
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const BANK_FILE = process.env.SNAG_BANK || path.join(ROOT, 'data', 'bank.json');
 export const SNAPSHOT_FILE = process.env.SNAG_SNAPSHOTS || path.join(ROOT, 'data', 'snapshots.json');
+// Data you chose to publish (`npm run publish-data`); used when there is no local live bank, e.g. on Vercel.
+export const PUBLISHED_BANK = path.join(ROOT, 'data', 'published', 'bank.json');
+export const PUBLISHED_SNAPSHOTS = path.join(ROOT, 'data', 'published', 'snapshots.json');
 
 export class Store {
   constructor({ bank, snapshots = {}, bankFile = null, snapshotFile = null }) {
@@ -22,11 +25,15 @@ export class Store {
   }
 
   static async load({ bankFile = BANK_FILE, snapshotFile = SNAPSHOT_FILE } = {}) {
-    const bank = existsSync(bankFile) ? JSON.parse(await readFile(bankFile, 'utf8')) : buildSampleBank();
+    // Published data is read-only: it never gets written back.
+    const published = !existsSync(bankFile) && bankFile === BANK_FILE && existsSync(PUBLISHED_BANK);
+    const readBank = published ? PUBLISHED_BANK : bankFile;
+    const readSnaps = published ? PUBLISHED_SNAPSHOTS : snapshotFile;
+    const bank = existsSync(readBank) ? JSON.parse(await readFile(readBank, 'utf8')) : buildSampleBank();
     // Re-sort on every load so category keyword changes apply to saved products too.
     for (const p of bank.products) Object.assign(p, (({ slug, matchedBy }) => ({ category: slug, categoryMatchedBy: matchedBy }))(categorize(p)));
-    const snapshots = await loadSnapshots(snapshotFile);
-    return new Store({ bank, snapshots, bankFile, snapshotFile });
+    const snapshots = await loadSnapshots(readSnaps);
+    return new Store({ bank, snapshots, bankFile: published ? null : bankFile, snapshotFile: published ? null : snapshotFile });
   }
 
   get products() {

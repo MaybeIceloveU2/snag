@@ -1,0 +1,8 @@
+# Never upload your idealo sign-in or private working data.
+.idealo-token.json
+.env
+data/bank.json
+data/snapshots.json
+snapshot.log
+.impeccable/
+test/

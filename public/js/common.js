@@ -61,49 +61,43 @@ export function h(html) {
 }
 
 /**
- * Follow a room's state. Uses Server-Sent Events, and falls back to polling
- * every 0.7 s if no event arrives (proxies such as Cloudflare quick tunnels
- * buffer the stream).
+ * Follow a room's state by asking the server every `pollMs` (about once a
+ * second; less often while the tab is in the background). Works on any host,
+ * including serverless ones that cannot keep a stream open.
  */
-export function follow(code, playerId, onState) {
-  let version = -1;
-  let pollTimer = null;
-  let gotEvent = false;
+export function follow(code, playerId, onState, { pollMs = 1000 } = {}) {
+  let version = null;
+  let timer = null;
+  let stopped = false;
   const q = playerId ? `?player=${encodeURIComponent(playerId)}` : '';
-  const handle = (s) => {
-    if (s.version === version && s.phase !== 'question') return;
-    version = s.version;
-    onState(s);
-  };
   const poll = async () => {
     try {
-      handle(await api(`/api/rooms/${code}/state${q}`));
+      const s = await api(`/api/rooms/${code}/state${q}`);
+      if (s.version !== version || s.phase === 'question') {
+        version = s.version;
+        onState(s);
+      }
     } catch (err) {
       onState(null, err);
     }
-    pollTimer = setTimeout(poll, 700);
+    if (!stopped) timer = setTimeout(poll, document.hidden ? Math.max(3000, pollMs) : pollMs);
   };
-  const es = new EventSource(`/api/rooms/${code}/events${q}`);
-  es.onmessage = (e) => {
-    gotEvent = true;
-    handle(JSON.parse(e.data));
-  };
-  es.onerror = () => {
-    if (!pollTimer) {
-      es.close();
+  poll();
+  const wake = () => {
+    if (!document.hidden && !stopped) {
+      clearTimeout(timer);
       poll();
     }
   };
-  // If the first event has not arrived after 2.5 s, a proxy is probably buffering.
-  setTimeout(() => {
-    if (!gotEvent && !pollTimer) {
-      es.close();
-      poll();
-    }
-  }, 2500);
-  return () => {
-    es.close();
-    clearTimeout(pollTimer);
+  document.addEventListener('visibilitychange', wake);
+  return {
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', wake);
+    },
+    /** Ask again right away (e.g. after the player answered). */
+    refresh: wake,
   };
 }
 

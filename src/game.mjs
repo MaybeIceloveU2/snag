@@ -1,10 +1,19 @@
-// Rooms, players, phases and scoring. Everything lives in memory.
+// Rooms, players, phases and scoring — without keeping anything in memory.
 //
-// Phases: lobby → intro (read the question) → question (answer) → reveal
-// (answer and standings) → … → podium. After the host starts, timers drive
-// the game; it reveals early once every player has answered.
+// Each room is one hash in a store (Redis on Vercel, memory locally):
+//   core          JSON: questions, timing, current index, phase and when it started
+//   p:<playerId>  JSON: one player (the id is secret; `handle` is public)
+//   n:<name>      playerId — makes names unique without a race
+//   a:<i>:<pid>   JSON: that player's answer to question i
+//
+// Nothing runs on a timer. Whenever anyone asks for the room, the current
+// phase is worked out from timestamps (`evolve`), and scores are recomputed
+// from the stored answers. That works on serverless hosts, where no process
+// stays alive between requests, and players never overwrite each other.
+//
+// Phases: lobby → intro (read) → question (answer) → reveal → … → podium.
 
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 
 export const TIMING = {
   intro: Number(process.env.INTRO_MS || 3500),
@@ -16,12 +25,14 @@ export const AVATARS = ['🦊', '🐼', '🐸', '🐙', '🦉', '🐯', '🦄', 
 export const COLOURS = ['#ff5a4e', '#ffb400', '#19b37a', '#2f7bff', '#9b5cff', '#ff6fb5', '#00b8c4', '#7a8a00'];
 
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const ROOM_TTL_S = 6 * 3600;
+const MAX_PLAYERS = 60;
 
-// Game timers should not keep the process alive on their own (the HTTP server does that).
-function unrefTimeout(fn, ms) {
-  const t = setTimeout(fn, ms);
-  t.unref?.();
-  return t;
+export class GameError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
 }
 
 export function score(elapsedMs, limitMs) {
@@ -30,135 +41,225 @@ export function score(elapsedMs, limitMs) {
   return 500 + Math.round(500 * left);
 }
 
-export class Room {
-  constructor({ code, questions, timing = TIMING, onChange = () => {}, now = () => Date.now(), schedule = unrefTimeout }) {
-    this.code = code;
-    this.hostToken = randomBytes(16).toString('hex');
-    this.questions = questions;
-    this.timing = timing;
-    this.players = new Map();
-    this.phase = 'lobby';
-    this.index = -1;
-    this.phaseEndsAt = null;
-    this.answers = new Map();
-    this.version = 0;
-    this.onChange = onChange;
-    this.now = now;
-    this.schedule = schedule;
-    this.timer = null;
-    this.createdAt = now();
-  }
+const key = (code) => `snag:room:${code}`;
 
-  touch() {
-    this.version += 1;
-    this.onChange(this);
-  }
-
-  join({ name, avatar, colour }) {
-    if (this.phase === 'podium') throw new Error('This game has finished.');
-    const clean = String(name || '').trim().slice(0, 16);
-    if (!clean) throw new Error('Type a name to join.');
-    if ([...this.players.values()].some((p) => p.name.toLowerCase() === clean.toLowerCase())) {
-      throw new Error('Someone in this room already has that name.');
+/** Split a room hash into its parts. */
+export function parseRoom(hash) {
+  if (!hash?.core) return null;
+  const core = JSON.parse(hash.core);
+  const players = [];
+  const answers = {}; // index -> { pid: {optionId, at} }
+  for (const [field, value] of Object.entries(hash)) {
+    if (field.startsWith('p:')) players.push(JSON.parse(value));
+    else if (field.startsWith('a:')) {
+      const [, i, pid] = field.split(':');
+      (answers[i] ||= {})[pid] = JSON.parse(value);
     }
-    const id = randomBytes(8).toString('hex');
-    this.players.set(id, {
+  }
+  players.sort((a, b) => a.joinedAt - b.joinedAt);
+  return { core, players, answers };
+}
+
+/**
+ * Move the room forward to `now`. Pure: returns a new core.
+ * A question ends early once every player has answered.
+ */
+export function evolve(core, players, answers, now) {
+  const c = { ...core };
+  const t = c.timing;
+  for (let guard = 0; guard < 1000; guard++) {
+    if (c.phase === 'intro') {
+      const end = c.phaseAt + t.intro;
+      if (now < end) break;
+      Object.assign(c, { phase: 'question', phaseAt: end });
+    } else if (c.phase === 'question') {
+      const given = Object.values(answers[c.index] || {});
+      const everyone = players.length > 0 && given.length >= players.length;
+      const end = c.phaseAt + t.question;
+      if (everyone) {
+        const last = c.phaseAt + Math.max(...given.map((a) => a.at));
+        Object.assign(c, { phase: 'reveal', phaseAt: Math.min(end, last) });
+      } else if (now >= end) {
+        Object.assign(c, { phase: 'reveal', phaseAt: end });
+      } else break;
+    } else if (c.phase === 'reveal') {
+      const end = c.phaseAt + t.reveal;
+      if (now < end) break;
+      if (c.index + 1 >= c.questions.length) Object.assign(c, { phase: 'podium', phaseAt: end });
+      else Object.assign(c, { phase: 'intro', phaseAt: end, index: c.index + 1 });
+    } else break; // lobby, podium
+  }
+  return c;
+}
+
+function phaseEndsAt(core) {
+  const t = core.timing;
+  return { intro: core.phaseAt + t.intro, question: core.phaseAt + t.question, reveal: core.phaseAt + t.reveal }[core.phase] ?? null;
+}
+
+/** Scores, streaks and last results for every player, from the stored answers. */
+export function tally(core, players, answers) {
+  const revealedUpTo = core.phase === 'reveal' || core.phase === 'podium' ? core.index : core.index - 1;
+  const rows = players.map((p) => ({ ...p, score: 0, streak: 0, last: null }));
+  for (let i = 0; i <= revealedUpTo; i++) {
+    const q = core.questions[i];
+    if (!q) continue;
+    for (const p of rows) {
+      const a = answers[i]?.[p.id];
+      const correct = a?.optionId === q.answer;
+      const points = correct ? score(a.at, core.timing.question) : 0;
+      p.score += points;
+      p.streak = correct ? p.streak + 1 : 0;
+      if (i === revealedUpTo) p.last = { answered: Boolean(a), correct, points, optionId: a?.optionId ?? null };
+    }
+  }
+  rows.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  return rows.map((p, i) => ({ ...p, rank: i + 1 }));
+}
+
+function sameSecret(a, b) {
+  const x = Buffer.from(String(a || ''));
+  const y = Buffer.from(String(b || ''));
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+export class Rooms {
+  constructor({ store, timing = TIMING, now = () => Date.now() }) {
+    this.store = store;
+    this.timing = timing;
+    this.now = now;
+  }
+
+  async create(questions) {
+    let code;
+    for (let i = 0; i < 20; i++) {
+      code = Array.from({ length: 4 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
+      const core = {
+        code,
+        hostToken: randomBytes(16).toString('hex'),
+        questions,
+        timing: this.timing,
+        createdAt: this.now(),
+        index: -1,
+        phase: 'lobby',
+        phaseAt: this.now(),
+      };
+      if (await this.store.hsetnx(key(code), 'core', JSON.stringify(core))) {
+        await this.store.expire(key(code), ROOM_TTL_S);
+        return core;
+      }
+    }
+    throw new GameError('Could not find a free game code. Try again.', 503);
+  }
+
+  /** Load a room and bring it up to date. Saves the new phase if it moved. */
+  async load(code) {
+    code = String(code || '').toUpperCase();
+    const room = parseRoom(await this.store.hgetall(key(code)));
+    if (!room) throw new GameError(`No game with code ${code}. Check the code on the big screen.`, 404);
+    const next = evolve(room.core, room.players, room.answers, this.now());
+    if (next.phase !== room.core.phase || next.index !== room.core.index) {
+      await this.store.hset(key(code), 'core', JSON.stringify(next));
+    }
+    room.core = next;
+    return room;
+  }
+
+  async save(core) {
+    await this.store.hset(key(core.code), 'core', JSON.stringify(core));
+  }
+
+  async host(code, token) {
+    const room = await this.load(code);
+    if (!sameSecret(token, room.core.hostToken)) throw new GameError('Only the host screen can do that.', 403);
+    return room;
+  }
+
+  async join(code, { name, avatar, colour }) {
+    const room = await this.load(code);
+    if (room.core.phase === 'podium') throw new GameError('This game has finished.');
+    if (room.players.length >= MAX_PLAYERS) throw new GameError('This game is full.');
+    const clean = String(name || '').trim().slice(0, 16);
+    if (!clean) throw new GameError('Type a name to join.');
+    const id = randomBytes(12).toString('hex');
+    if (!(await this.store.hsetnx(key(room.core.code), `n:${clean.toLowerCase()}`, id))) {
+      throw new GameError('Someone in this room already has that name.');
+    }
+    const n = room.players.length;
+    const player = {
       id, // secret: only this player's phone knows it
-      handle: randomBytes(6).toString('hex'), // public: safe to show to everyone
+      handle: randomBytes(6).toString('hex'), // public
       name: clean,
-      avatar: AVATARS.includes(avatar) ? avatar : AVATARS[this.players.size % AVATARS.length],
-      colour: COLOURS.includes(colour) ? colour : COLOURS[this.players.size % COLOURS.length],
-      score: 0,
-      streak: 0,
-      last: null,
-    });
-    this.touch();
+      avatar: AVATARS.includes(avatar) ? avatar : AVATARS[n % AVATARS.length],
+      colour: COLOURS.includes(colour) ? colour : COLOURS[n % COLOURS.length],
+      joinedAt: this.now(),
+    };
+    await this.store.hset(key(room.core.code), `p:${id}`, JSON.stringify(player));
     return id;
   }
 
-  start() {
-    if (this.phase !== 'lobby') return;
-    if (!this.questions.length) throw new Error('No questions yet. Build a question bank first.');
-    this.next();
+  async start(code, token) {
+    const { core } = await this.host(code, token);
+    if (core.phase !== 'lobby') return;
+    if (!core.questions.length) throw new GameError('No questions yet. Build a question bank first.');
+    await this.save({ ...core, phase: 'intro', index: 0, phaseAt: this.now() });
   }
 
-  next() {
-    clearTimeout(this.timer);
-    if (this.index + 1 >= this.questions.length) return this.setPhase('podium', null);
-    this.index += 1;
-    this.answers = new Map();
-    this.setPhase('intro', this.timing.intro, () => {
-      this.questionStartedAt = this.now();
-      this.setPhase('question', this.timing.question, () => this.reveal());
-    });
-  }
-
-  setPhase(phase, ms, after) {
-    clearTimeout(this.timer);
-    this.phase = phase;
-    this.phaseEndsAt = ms == null ? null : this.now() + ms;
-    if (ms != null && after) this.timer = this.schedule(after, ms);
-    this.touch();
-  }
-
-  answer(playerId, optionId) {
-    const player = this.players.get(playerId);
-    if (!player) throw new Error('You are not in this room. Join again.');
-    if (this.phase !== 'question') throw new Error('Answers are closed.');
-    if (this.answers.has(playerId)) return;
-    const q = this.questions[this.index];
-    if (!q.options.some((o) => o.id === optionId)) throw new Error('That is not one of the options.');
-    this.answers.set(playerId, { optionId, at: this.now() - this.questionStartedAt });
-    this.touch();
-    if (this.answers.size >= this.players.size) this.reveal();
-  }
-
-  reveal() {
-    if (this.phase !== 'question') return;
-    const q = this.questions[this.index];
-    for (const p of this.players.values()) {
-      const a = this.answers.get(p.id);
-      const correct = a?.optionId === q.answer;
-      const points = correct ? score(a.at, this.timing.question) : 0;
-      p.streak = correct ? p.streak + 1 : 0;
-      p.score += points;
-      p.last = { answered: Boolean(a), correct, points, optionId: a?.optionId ?? null };
+  /** Host skips ahead: reveal now, or go to the next question now. */
+  async skip(code, token) {
+    const { core } = await this.host(code, token);
+    const now = this.now();
+    if (core.phase === 'intro') return this.save({ ...core, phase: 'question', phaseAt: now });
+    if (core.phase === 'question') return this.save({ ...core, phase: 'reveal', phaseAt: now });
+    if (core.phase === 'reveal') {
+      if (core.index + 1 >= core.questions.length) return this.save({ ...core, phase: 'podium', phaseAt: now });
+      return this.save({ ...core, phase: 'intro', index: core.index + 1, phaseAt: now });
     }
-    this.setPhase('reveal', this.timing.reveal, () => this.next());
+  }
+
+  async answer(code, playerId, optionId) {
+    const { core, players } = await this.load(code);
+    if (!players.some((p) => p.id === playerId)) throw new GameError('You are not in this room. Join again.');
+    if (core.phase !== 'question') throw new GameError('Answers are closed.');
+    const q = core.questions[core.index];
+    if (!q.options.some((o) => o.id === optionId)) throw new GameError('That is not one of the options.');
+    const at = this.now() - core.phaseAt;
+    // First answer wins; a second tap is ignored.
+    await this.store.hsetnx(key(core.code), `a:${core.index}:${playerId}`, JSON.stringify({ optionId, at }));
   }
 
   /** Slot fresh questions in right after the current one. */
-  insertQuestions(questions) {
-    const known = new Set(this.questions.map((q) => q.id));
+  async insert(code, token, questions) {
+    const { core } = await this.host(code, token);
+    const known = new Set(core.questions.map((q) => q.id));
     const fresh = questions.filter((q) => !known.has(q.id));
-    this.questions.splice(this.index + 1, 0, ...fresh);
-    this.touch();
+    const list = [...core.questions];
+    list.splice(core.index + 1, 0, ...fresh);
+    await this.save({ ...core, questions: list });
     return fresh.length;
   }
 
-  standings() {
-    return [...this.players.values()]
-      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
-      .map(({ handle, name, avatar, colour, score, streak }, i) => ({ rank: i + 1, handle, name, avatar, colour, score, streak }));
-  }
-
-  /** What one viewer is allowed to see. The answer stays hidden until the reveal. */
-  view(playerId = null) {
-    const q = this.questions[this.index] || null;
-    const showAnswer = this.phase === 'reveal' || this.phase === 'podium';
+  /** What one viewer may see. The answer stays hidden until the reveal. */
+  async view(code, playerId = null) {
+    const { core, players, answers } = await this.load(code);
+    const q = core.questions[core.index] || null;
+    const showAnswer = core.phase === 'reveal' || core.phase === 'podium';
+    const given = answers[core.index] || {};
     const counts = {};
-    if (q && showAnswer) for (const a of this.answers.values()) counts[a.optionId] = (counts[a.optionId] || 0) + 1;
-    const me = playerId ? this.players.get(playerId) : null;
+    if (q && showAnswer) for (const a of Object.values(given)) counts[a.optionId] = (counts[a.optionId] || 0) + 1;
+    const ranked = tally(core, players, answers);
+    const me = playerId ? ranked.find((p) => p.id === playerId) : null;
+    const answered = Object.keys(given).length;
     return {
-      code: this.code,
-      version: this.version,
-      phase: this.phase,
-      phaseEndsAt: this.phaseEndsAt,
+      code: core.code,
+      version: `${core.index}:${core.phase}:${players.length}:${answered}:${core.questions.length}`,
+      phase: core.phase,
+      phaseEndsAt: phaseEndsAt(core),
       serverNow: this.now(),
-      index: this.index,
-      total: this.questions.length,
+      index: core.index,
+      total: core.questions.length,
       question:
-        q && this.phase !== 'lobby'
+        q && core.phase !== 'lobby'
           ? {
               id: q.id,
               type: q.type,
@@ -174,8 +275,8 @@ export class Room {
               counts: showAnswer ? counts : undefined,
             }
           : null,
-      answered: this.answers.size,
-      players: this.standings(),
+      answered,
+      players: ranked.map(({ rank, handle, name, avatar, colour, score: s, streak }) => ({ rank, handle, name, avatar, colour, score: s, streak })),
       me: me
         ? {
             handle: me.handle,
@@ -183,58 +284,11 @@ export class Room {
             avatar: me.avatar,
             colour: me.colour,
             score: me.score,
-            answered: this.answers.has(me.id),
-            myAnswer: this.answers.get(me.id)?.optionId ?? null,
+            answered: Boolean(given[me.id]),
+            myAnswer: given[me.id]?.optionId ?? null,
             last: showAnswer ? me.last : null,
           }
         : null,
     };
-  }
-
-  close() {
-    clearTimeout(this.timer);
-  }
-}
-
-export class Rooms {
-  constructor() {
-    this.rooms = new Map();
-    this.listeners = new Map();
-  }
-
-  create(questions, opts = {}) {
-    let code;
-    do code = Array.from({ length: 4 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
-    while (this.rooms.has(code));
-    const room = new Room({ code, questions, ...opts, onChange: (r) => this.emit(r) });
-    this.rooms.set(code, room);
-    this.sweep();
-    return room;
-  }
-
-  get(code) {
-    return this.rooms.get(String(code || '').toUpperCase()) || null;
-  }
-
-  subscribe(code, fn) {
-    const set = this.listeners.get(code) || new Set();
-    set.add(fn);
-    this.listeners.set(code, set);
-    return () => set.delete(fn);
-  }
-
-  emit(room) {
-    for (const fn of this.listeners.get(room.code) || []) fn(room);
-  }
-
-  /** Drop rooms older than six hours. */
-  sweep(now = Date.now()) {
-    for (const [code, room] of this.rooms) {
-      if (now - room.createdAt > 6 * 3600_000) {
-        room.close();
-        this.rooms.delete(code);
-        this.listeners.delete(code);
-      }
-    }
   }
 }

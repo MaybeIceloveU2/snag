@@ -96,7 +96,22 @@ Every question shows its category. Questions refuse ties and products found in f
 
 Phase lengths can be changed with `INTRO_MS`, `QUESTION_MS` and `REVEAL_MS` (milliseconds).
 
-## Hosting it for a room
+## Put it online (Vercel)
+
+Snag runs on Vercel as static pages plus one serverless function (`api/index.mjs`). Games are stored in **Upstash Redis** (free tier), because serverless functions keep nothing in memory between requests; each page checks for game updates about once a second.
+
+1. Publish your live idealo data (the token never leaves your machine):
+   ```bash
+   npm run publish-data
+   git add data/published && git commit -m "Update prices" && git push
+   ```
+2. On [vercel.com](https://vercel.com), **Add New → Project** and import this GitHub repo. No build settings are needed (`vercel.json` has them).
+3. In the project, open **Storage → Create Database → Upstash (Redis)** and connect it to the project. This sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+4. Redeploy. Every later `git push` redeploys automatically.
+
+The public site shows the published prices. Visitors can browse, host and play; adding products from idealo only works on your own machine, so your idealo quota stays yours. To refresh public prices: `npm run bank` (or `npm run snapshot`), then step 1 again.
+
+## Hosting it for a room from your laptop
 
 Phones must reach the server. On the same Wi-Fi, use the laptop's LAN IP. Anywhere else, run a Cloudflare quick tunnel next to the server (no account needed; get [cloudflared](https://github.com/cloudflare/cloudflared/releases)):
 
@@ -105,20 +120,22 @@ npm start
 npm run tunnel     # prints https://<random>.trycloudflare.com
 ```
 
-Open `https://<random>.trycloudflare.com/host` on the big screen so the QR code points at the public address. Clients use Server-Sent Events and switch to polling every 0.7 s when a proxy buffers the stream (Cloudflare quick tunnels do).
+Open `https://<random>.trycloudflare.com/host` on the big screen so the QR code points at the public address. Clients check for game updates about once a second (`POLL_MS`), which works through tunnels and on serverless hosts.
 
 ## How it works
 
 | File | Role |
 | --- | --- |
-| `server.mjs` | HTTP server: static pages, dashboard API, game API, SSE |
+| `server.mjs` | Request handler: static pages, dashboard API, game API |
+| `api/index.mjs` | Vercel entry point for the same handler |
+| `src/kv.mjs` | Game storage: memory locally, Upstash Redis on Vercel |
 | `src/idealo.mjs` | Streamable HTTP MCP client with OAuth token refresh; calls are serialised under the rate limit |
 | `src/lookup.mjs` | Turns idealo results into products across six countries |
 | `src/categories.mjs` | The category list and the classifier (idealo's own category name first, then the product title) |
 | `src/history.mjs` | Snapshots, sample backfill, merged history and price summaries |
 | `src/store.mjs` | Product bank, catalogue queries, country comparison |
 | `src/questions.mjs` | Builds quiz questions from products |
-| `src/game.mjs` | Rooms, phases, scoring |
+| `src/game.mjs` | Rooms, phases (worked out from timestamps), scoring (from stored answers) |
 | `scripts/` | `login`, `tools`, `bank` |
 
 UK prices are converted to euros at a fixed rate (`GBP_TO_EUR`, default 1.17). Your idealo token, `data/bank.json` and `data/snapshots.json` stay on your machine (they are git-ignored).

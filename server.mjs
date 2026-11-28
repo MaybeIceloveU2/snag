@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { Store } from './src/store.mjs';
 import { Rooms, AVATARS, COLOURS, TIMING } from './src/game.mjs';
+import { storeFromEnv, MemoryStore } from './src/kv.mjs';
 import { buildQuestions, questionsFor } from './src/questions.mjs';
 import { buildHistory, summarise } from './src/history.mjs';
 import { CATEGORIES } from './src/categories.mjs';
@@ -64,8 +65,19 @@ const TYPES = {
 
 const PAGES = { '/': '/index.html', '/dashboard': '/dashboard.html', '/host': '/host.html', '/play': '/play.html' };
 
-export async function createApp({ store, rooms = new Rooms(), lookup = lookupProduct, liveEnabled = hasToken } = {}) {
+// How often clients ask for game updates. Serverless hosts cannot hold
+// streams open, so every page polls; Redis makes each poll one command.
+const POLL_MS = Number(process.env.POLL_MS || 1000);
+
+/** Build the request handler. Used by `npm start` (below) and by Vercel (api/index.mjs). */
+export async function createHandler({
+  store,
+  rooms,
+  lookup = lookupProduct,
+  liveEnabled = hasToken,
+} = {}) {
   store ||= await Store.load();
+  rooms ||= new Rooms({ store: storeFromEnv() });
   let liveUsed = 0;
 
   const change30 = (p) => summarise(buildHistory(p, store.snapshots).DE || [], 30)?.changePct ?? null;
@@ -86,6 +98,7 @@ export async function createApp({ store, rooms = new Rooms(), lookup = lookupPro
     return store.upsert(product);
   }
 
+  const ROOM = '([A-Za-z]{4})';
   const routes = [
     ['GET', /^\/api\/status$/, (req) => ({
       idealo: liveEnabled(),
@@ -99,6 +112,7 @@ export async function createApp({ store, rooms = new Rooms(), lookup = lookupPro
       avatars: AVATARS,
       colours: COLOURS,
       timing: TIMING,
+      pollMs: POLL_MS,
       countries: COUNTRIES,
       categories: CATEGORIES.map(({ keywords, ...c }) => c),
       publicUrl: publicUrl(req),
@@ -115,72 +129,39 @@ export async function createApp({ store, rooms = new Rooms(), lookup = lookupPro
     }],
     ['POST', /^\/api\/lookup$/, async (req, url, m, body) => store.summary(await live(req, body.q))],
 
-    ['POST', /^\/api\/rooms$/, (req, url, m, body) => {
-      const categories = Array.isArray(body.categories) ? body.categories.filter((c) => typeof c === 'string') : [];
+    ['POST', /^\/api\/rooms$/, async (req, url, m, body) => {
+      const categories = Array.isArray(body.categories) ? body.categories.filter((c) => typeof c === 'string').slice(0, 20) : [];
       const count = Math.min(30, Math.max(3, Number(body.count) || 10));
       const questions = buildQuestions(store.products, { count, change30, categories });
       if (questions.length < 3) {
         throw httpError(400, 'Not enough products in those categories for a game. Pick more categories.');
       }
-      const room = rooms.create(questions);
+      const room = await rooms.create(questions);
       return { code: room.code, hostToken: room.hostToken, total: questions.length };
     }],
-    ['GET', /^\/api\/rooms\/([A-Za-z]{4})\/state$/, (req, url, [code]) => roomOr404(code).view(url.searchParams.get('player'))],
-    ['GET', /^\/api\/rooms\/([A-Za-z]{4})\/events$/, (req, url, [code], body, res) => {
-      const room = roomOr404(code);
-      const player = url.searchParams.get('player');
-      res.writeHead(200, {
-        'content-type': 'text/event-stream',
-        'cache-control': 'no-cache, no-transform',
-        connection: 'keep-alive',
-        'x-accel-buffering': 'no',
-      });
-      const send = (r) => res.write(`data: ${JSON.stringify(r.view(player))}\n\n`);
-      send(room);
-      const off = rooms.subscribe(room.code, send);
-      const beat = setInterval(() => res.write(': keep-alive\n\n'), 15000);
-      req.on('close', () => {
-        off();
-        clearInterval(beat);
-      });
-      return STREAMING;
-    }],
-    ['POST', /^\/api\/rooms\/([A-Za-z]{4})\/join$/, (req, url, [code], body) => ({ playerId: roomOr404(code).join(body) })],
-    ['POST', /^\/api\/rooms\/([A-Za-z]{4})\/answer$/, (req, url, [code], body) => {
-      roomOr404(code).answer(body.playerId, body.optionId);
+    ['GET', new RegExp(`^/api/rooms/${ROOM}/state$`), (req, url, [code]) => rooms.view(code, url.searchParams.get('player'))],
+    ['POST', new RegExp(`^/api/rooms/${ROOM}/join$`), async (req, url, [code], body) => ({ playerId: await rooms.join(code, body) })],
+    ['POST', new RegExp(`^/api/rooms/${ROOM}/answer$`), async (req, url, [code], body) => {
+      await rooms.answer(code, body.playerId, body.optionId);
       return { ok: true };
     }],
-    ['POST', /^\/api\/rooms\/([A-Za-z]{4})\/start$/, (req, url, [code], body) => {
-      hostOnly(code, body).start();
+    ['POST', new RegExp(`^/api/rooms/${ROOM}/start$`), async (req, url, [code], body) => {
+      await rooms.start(code, body.hostToken);
       return { ok: true };
     }],
-    ['POST', /^\/api\/rooms\/([A-Za-z]{4})\/next$/, (req, url, [code], body) => {
-      const room = hostOnly(code, body);
-      if (room.phase === 'question') room.reveal();
-      else if (room.phase !== 'lobby' && room.phase !== 'podium') room.next();
+    ['POST', new RegExp(`^/api/rooms/${ROOM}/next$`), async (req, url, [code], body) => {
+      await rooms.skip(code, body.hostToken);
       return { ok: true };
     }],
-    ['POST', /^\/api\/rooms\/([A-Za-z]{4})\/lookup$/, async (req, url, [code], body) => {
-      const room = hostOnly(code, body);
+    ['POST', new RegExp(`^/api/rooms/${ROOM}/lookup$`), async (req, url, [code], body) => {
+      await rooms.host(code, body.hostToken);
       const product = await live(req, body.q);
-      const added = room.insertQuestions(questionsFor(product, { change30: change30(product) }));
+      const added = await rooms.insert(code, body.hostToken, questionsFor(product, { change30: change30(product) }));
       return { added, title: product.title };
     }],
   ];
 
-  function roomOr404(code) {
-    const room = rooms.get(code);
-    if (!room) throw httpError(404, `No game with code ${String(code).toUpperCase()}. Check the code on the big screen.`);
-    return room;
-  }
-
-  function hostOnly(code, body) {
-    const room = roomOr404(code);
-    if (body.hostToken !== room.hostToken) throw httpError(403, 'Only the host screen can do that.');
-    return room;
-  }
-
-  return http.createServer(async (req, res) => {
+  return async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
     try {
       if (url.pathname.startsWith('/api/')) {
@@ -195,22 +176,28 @@ export async function createApp({ store, rooms = new Rooms(), lookup = lookupPro
             if (!sameOrigin(req)) throw httpError(403, 'Requests from other websites are not allowed.');
           }
           const body = method === 'POST' ? await readJson(req) : {};
-          const out = await handler(req, url, m.slice(1), body, res);
-          if (out !== STREAMING) json(res, 200, out);
+          json(res, 200, await handler(req, url, m.slice(1), body, res));
           return;
         }
         throw httpError(404, 'No such API route.');
       }
       await serveStatic(url.pathname, res);
     } catch (err) {
-      const status = err.status || (err.name === 'IdealoError' ? 502 : 400);
+      const status = err.status || (err.name === 'IdealoError' ? 502 : 500);
+      if (status >= 500 && !err.status) console.error(err);
       if (!res.headersSent) json(res, status, { error: err.message });
       else res.end();
     }
-  });
+  };
 }
 
-const STREAMING = Symbol('streaming');
+/** A Node HTTP server with in-memory games, for local use and tests. */
+export async function createApp(opts = {}) {
+  const handler = await createHandler({ rooms: opts.rooms || new Rooms({ store: storeFromEnv() }), ...opts });
+  return http.createServer(handler);
+}
+
+export { MemoryStore };
 
 function httpError(status, message) {
   return Object.assign(new Error(message), { status });
@@ -222,6 +209,15 @@ function json(res, status, data) {
 }
 
 async function readJson(req) {
+  // Vercel may have parsed the body already.
+  if (req.body !== undefined && req.body !== null && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') {
+    try {
+      return req.body ? JSON.parse(req.body) : {};
+    } catch {
+      throw httpError(400, 'Request body must be JSON.');
+    }
+  }
   let raw = '';
   for await (const chunk of req) {
     raw += chunk;
@@ -248,7 +244,7 @@ async function serveStatic(pathname, res) {
     if (!(await stat(file)).isFile()) throw new Error();
   } catch {
     res.writeHead(404, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(await readFile(path.join(PUBLIC, 'lost.html')).catch(() => '<p>Page not found. <a href="/">Go to Snag</a></p>'));
+    res.end(await readFile(path.join(PUBLIC, '404.html')).catch(() => '<p>Page not found. <a href="/">Go to Snag</a></p>'));
     return;
   }
   res.writeHead(200, {

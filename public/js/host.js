@@ -6,6 +6,7 @@ let room = null; // { code, hostToken }
 let meta = null;
 let status = null;
 let stopTimer = () => {};
+let live = null;
 const picked = new Set();
 let count = 10;
 
@@ -86,7 +87,7 @@ function start() {
       ? 'Live lookups: open with ?key=<SNAG_ADMIN_KEY>'
       : 'Live lookups need an idealo sign-in (npm run login)';
   }
-  follow(room.code, null, (s, err) => {
+  live = follow(room.code, null, (s, err) => {
     if (err) {
       if (/No game/.test(err.message)) {
         try { sessionStorage.removeItem('snag-host'); } catch { /* ignore */ }
@@ -95,7 +96,7 @@ function start() {
       return;
     }
     render(s);
-  });
+  }, { pollMs: meta.pollMs });
 }
 
 function joinUrl() {
@@ -151,7 +152,7 @@ function render(s) {
           </div>
         </div>
       </div>`;
-    stage.querySelector('#go').addEventListener('click', () => api(`/api/rooms/${room.code}/start`, { hostToken: room.hostToken }).catch(alertErr));
+    stage.querySelector('#go').addEventListener('click', () => api(`/api/rooms/${room.code}/start`, { hostToken: room.hostToken }).then(() => live?.refresh()).catch(alertErr));
     return;
   }
 
@@ -218,7 +219,7 @@ function alertErr(err) {
   document.getElementById('live-msg').textContent = err.message;
 }
 
-document.getElementById('skip').addEventListener('click', () => api(`/api/rooms/${room.code}/next`, { hostToken: room.hostToken }).catch(alertErr));
+document.getElementById('skip').addEventListener('click', () => api(`/api/rooms/${room.code}/next`, { hostToken: room.hostToken }).then(() => live?.refresh()).catch(alertErr));
 document.getElementById('live').addEventListener('submit', async (e) => {
   e.preventDefault();
   const input = document.getElementById('live-q');

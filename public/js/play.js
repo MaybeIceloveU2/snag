@@ -6,6 +6,7 @@ let meta = null;
 let me = null; // { code, playerId }
 let stopTimer = () => {};
 let lastKey = '';
+let live = null;
 
 const store = {
   get() {
@@ -95,7 +96,7 @@ function header(s) {
 }
 
 function play() {
-  follow(me.code, me.playerId, (s, err) => {
+  live = follow(me.code, me.playerId, (s, err) => {
     if (err || !s?.me) {
       if (err && !/No game/.test(err.message)) return;
       store.clear();
@@ -103,7 +104,7 @@ function play() {
       return;
     }
     render(s);
-  });
+  }, { pollMs: meta.pollMs });
 }
 
 function render(s) {
@@ -151,6 +152,7 @@ function render(s) {
       try {
         await api(`/api/rooms/${me.code}/answer`, { playerId: me.playerId, optionId: b.dataset.o });
         navigator.vibrate?.(30);
+        live?.refresh();
       } catch (err) {
         app.insertAdjacentHTML('beforeend', `<p class="err">${esc(err.message)}</p>`);
       }
