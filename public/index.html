@@ -5,13 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Snag · Same product, six prices</title>
   <meta name="description" content="A party price quiz and a price dashboard built on idealo data: compare one product across six European countries and see two years of price history.">
+  <meta property="og:title" content="Snag · Same product, six prices">
+  <meta property="og:description" content="A party price quiz and price dashboard built on idealo data. Compare one product across six European countries.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#0a0e24" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f3f4f8" media="(prefers-color-scheme: light)">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,600..800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,600..800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/snag.css">
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="bar">
     <a class="logo" href="/"><span class="logo-tag" aria-hidden="true"></span>Snag</a>
     <nav aria-label="Main">
@@ -21,7 +27,7 @@
     </nav>
   </header>
 
-  <main>
+  <main id="main">
     <section class="home-hero">
       <div>
         <h1>Same product. Six prices.</h1>
@@ -30,12 +36,17 @@
           <a class="btn btn-tag" href="/host">Host a game</a>
           <a class="btn" href="/dashboard">Open the price dashboard</a>
         </div>
+        <p class="live-line" id="live-line" hidden><span class="live-dot" id="live-dot"></span><span id="live-text"></span></p>
       </div>
 
-      <figure class="shelf" aria-live="polite">
+      <div class="shelf-wrap">
+      <figure class="shelf" aria-live="polite" style="margin:0">
         <div class="shelf-head">
-          <h2 id="shelf-title">Loading prices…</h2>
-          <span id="shelf-cat" class="pill"></span>
+          <span id="shelf-img" class="shelf-img is-empty" aria-hidden="true">🏷️</span>
+          <div>
+            <h2 id="shelf-title">Loading prices…</h2>
+            <span id="shelf-cat" class="pill"></span>
+          </div>
         </div>
         <div id="shelf-tags" class="shelf-tags"></div>
         <figcaption class="shelf-foot">
@@ -43,6 +54,7 @@
           <button id="shelf-next" class="btn" type="button">Another product</button>
         </figcaption>
       </figure>
+      </div>
     </section>
 
     <section class="home-split">
@@ -65,8 +77,9 @@
     </section>
   </main>
 
-  <footer class="foot" id="foot">
-    Prices come from the idealo MCP. UK prices are converted to euros at a fixed rate.
+  <footer class="foot">
+    <span id="foot">Prices come from the idealo MCP. UK prices are converted to euros at a fixed rate.</span>
+    <a href="https://github.com/MaybeIceloveU2/snag">Source on GitHub</a>
   </footer>
 
   <script type="module" src="/js/home.js"></script>

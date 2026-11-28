@@ -248,7 +248,7 @@ async function serveStatic(pathname, res) {
     if (!(await stat(file)).isFile()) throw new Error();
   } catch {
     res.writeHead(404, { 'content-type': 'text/html; charset=utf-8' });
-    res.end('<p>Page not found. <a href="/">Go to Snag</a></p>');
+    res.end(await readFile(path.join(PUBLIC, 'lost.html')).catch(() => '<p>Page not found. <a href="/">Go to Snag</a></p>'));
     return;
   }
   res.writeHead(200, {

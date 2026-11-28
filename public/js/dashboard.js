@@ -73,7 +73,7 @@ function renderNotice(source) {
 function renderList(products) {
   const head = `
     <div class="prow phead" role="presentation">
-      <span>Product</span><span style="text-align:right">idealo.de</span><span>Cheapest country</span><span style="text-align:right">30 days</span>
+      <span></span><span>Product</span><span style="text-align:right">idealo.de</span><span>Cheapest country</span><span style="text-align:right">30 days</span>
     </div>`;
   if (!products.length) {
     $('plist').innerHTML = `${head}<p class="empty">No products match. Clear the filter or pick another category.</p>`;
@@ -87,6 +87,7 @@ function renderList(products) {
       const cc = state.meta.countries.find((x) => x.code === ch?.code);
       return `
       <button class="prow" role="listitem" data-id="${esc(p.id)}" aria-current="${p.id === state.id}">
+        ${idealoUrl(p.image, 'image') ? `<img class="thumb" src="${esc(idealoUrl(p.image, 'image'))}" alt="" loading="lazy" width="44" height="44">` : `<span class="thumb is-empty" aria-hidden="true">${c.icon}</span>`}
         <span style="min-width:0">
           <span class="t" style="display:block">${esc(p.title)}</span>
           <span class="sub">${c.icon} ${esc(c.name)} · ${p.countries} countries${p.source === 'sample' ? ' · sample' : ''}</span>
@@ -110,6 +111,7 @@ async function loadCatalog() {
   const cat = data.categories.find((c) => c.slug === state.category);
   $('list-title').textContent = cat ? `${cat.icon} ${cat.name}` : 'All products';
   renderList(data.products);
+  $('plist').removeAttribute('aria-busy');
   if (!state.id && data.products[0]) await openProduct(data.products[0].id, { scroll: false });
 }
 

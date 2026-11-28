@@ -8,10 +8,11 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,600..800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,600..800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/snag.css">
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header class="bar">
     <a class="logo" href="/"><span class="logo-tag" aria-hidden="true"></span>Snag</a>
     <nav aria-label="Main">
@@ -27,7 +28,7 @@
       <div id="cats" style="display: contents"></div>
     </aside>
 
-    <main class="dash-main">
+    <main id="main" class="dash-main">
       <div id="notice"></div>
 
       <section class="overview" aria-label="Overview">
@@ -62,7 +63,12 @@
             </select>
           </label>
         </div>
-        <div id="plist" class="plist" role="list"></div>
+        <div id="plist" class="plist" role="list" aria-busy="true">
+          <div class="skel-row"><span class="skel" style="height:44px"></span><span class="skel" style="height:14px;width:70%"></span><span class="skel" style="height:14px"></span></div>
+          <div class="skel-row"><span class="skel" style="height:44px"></span><span class="skel" style="height:14px;width:55%"></span><span class="skel" style="height:14px"></span></div>
+          <div class="skel-row"><span class="skel" style="height:44px"></span><span class="skel" style="height:14px;width:62%"></span><span class="skel" style="height:14px"></span></div>
+          <div class="skel-row"><span class="skel" style="height:44px"></span><span class="skel" style="height:14px;width:48%"></span><span class="skel" style="height:14px"></span></div>
+        </div>
         <form id="lookup" class="toolbar">
           <label class="field">
             <span class="sr">Look up a product on idealo</span>
@@ -76,6 +82,10 @@
     </main>
   </div>
 
+  <footer class="foot">
+    <span>Prices come from the idealo MCP. UK prices are converted to euros at a fixed rate.</span>
+    <a href="https://github.com/MaybeIceloveU2/snag">Source on GitHub</a>
+  </footer>
   <script type="module" src="/js/dashboard.js"></script>
 </body>
 </html>
