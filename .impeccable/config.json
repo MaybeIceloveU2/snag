@@ -11,6 +11,12 @@
         ],
         "createdAt": "2026-11-28T17:51:30.392Z",
         "reason": "Claude's judgement: only the large display headlines use 1.05 leading on purpose; body text is 1.55"
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-11-28T18:19:27.688Z",
+        "reason": "Claude's judgement: Geist is a deliberately neutral body face; Bricolage Grotesque display type and the price tag carry the personality"
       }
     ]
   }

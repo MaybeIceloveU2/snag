@@ -5,7 +5,7 @@
   /* light theme */
   --ink: #141a3c;
   --ink-soft: #5a6286;
-  --ink-faint: #8990ad;
+  --ink-faint: #636a8c;
   --paper: #f3f4f8;
   --surface: #ffffff;
   --surface-2: #eceef5;
@@ -45,7 +45,7 @@
   :root:not([data-theme='light']) {
     --ink: #eef0fa;
     --ink-soft: #a1a8cb;
-    --ink-faint: #6f779d;
+    --ink-faint: #8a92b8;
     --paper: #0a0e24;
     --surface: #11163a;
     --surface-2: #181f4a;
