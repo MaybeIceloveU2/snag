@@ -309,12 +309,8 @@ function showError(err) {
 
 try {
   [state.meta, state.status] = await Promise.all([api('/api/meta'), api('/api/status')]);
-  if (!state.status.canLookup) {
-    $('lookup-btn').disabled = true;
-    $('lookup-msg').textContent = state.status.idealo
-      ? 'Only the person running this server can add products from idealo.'
-      : 'Adding products needs an idealo sign-in on the server (npm run login).';
-  }
+  // Only the person running Snag with an idealo sign-in can add products.
+  $('lookup').hidden = !state.status.canLookup;
   await loadCatalog();
   if (state.id) await openProduct(state.id, { scroll: false });
 } catch (err) {

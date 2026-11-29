@@ -81,12 +81,8 @@ async function setup() {
 
 function start() {
   tools.hidden = false;
-  if (!status.canLookup) {
-    document.getElementById('live-btn').disabled = true;
-    document.getElementById('live-q').placeholder = status.idealo
-      ? 'Live lookups: open with ?key=<SNAG_ADMIN_KEY>'
-      : 'Live lookups need an idealo sign-in (npm run login)';
-  }
+  // Visitors who can't add products live don't need the box at all.
+  document.getElementById('live').hidden = !status.canLookup;
   live = follow(room.code, null, (s, err) => {
     if (err) {
       if (/No game/.test(err.message)) {
